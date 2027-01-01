@@ -1,386 +1,177 @@
-import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from 'obsidian';
-import { BannerData, DeviceSettings, PropertySettings, SimpleBannerSettings } from './types/interfaces';
-import { CSSClasses, CSSValue, ViewMode } from './types/enums';
+import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { SimpleBannerSettings } from './types/interfaces';
+import { CSSClasses } from './types/enums';
 import Settings from './settings/settings';
-import SettingsMigrator from './settings/migrator';
-import Store from './data/store';
-import DomUtils from './utils/domutils';
-import Parse from './utils/parse';
-import Banner from './feature/banner';
-import Icon from './feature/icon';
-import Datetime from './feature/datetime';
-import PluginInterOp from './feature/interop';
+import { loadSettings } from './settings/migrator';
+import { cssVariables } from './utils/domutils';
+import Parse, { mediaProperty, propertyText } from './utils/parse';
+import { getBanner, isVideo, updateBanner } from './feature/banner';
+import { updateIcon } from './feature/icon';
+import { setTime, updateDatetime } from './feature/datetime';
+
+const SCROLLERS = [
+	':scope > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller',
+	':scope > .markdown-reading-view > .markdown-preview-view',
+].join(', ');
+
+interface BannerState {
+	path: string;
+	image: string;
+	icon: string;
+	datetime: string;
+	url: string;
+	banners: HTMLElement[];
+	clocks: HTMLTimeElement[];
+	video?: Promise<boolean>;
+}
 
 export default class SimpleBanner extends Plugin {
-	//---------------------------------------------------
-	//
-	//  Variables
-	//
-	//---------------------------------------------------
-	public settings: SimpleBannerSettings;
-	public settingProperties: PropertySettings;
-	protected deviceSettings: DeviceSettings;
-	protected featBanner: Banner;
-	protected featIcon: Icon;
-	protected featDatetime: Datetime;
-	protected featPluginInterop: PluginInterOp;
+	settings!: SimpleBannerSettings;
+	private parser!: Parse;
+	private views = new Map<MarkdownView, BannerState>();
+	private interval?: number;
 
-	//---------------------------------------------------
-	//
-	//  Plugin Lifecycle
-	//
-	//---------------------------------------------------
+	private get deviceSettings() {
+		return this.settings[Settings.currentDevice];
+	}
+
 	async onload() {
-		const app = this.app;
-		const workspace = app.workspace;
+		this.settings = loadSettings(await this.loadData());
+		this.parser = new Parse(this.app);
+		this.addSettingTab(new Settings(this.app, this));
 
-		Parse.init(this);
-		DomUtils.init(this);
-
-		await this.loadSettings();
-		this.addSettingTab(new Settings(app, this));
-
-		this.featBanner = new Banner(this, this.deviceSettings);
-		this.featIcon = new Icon(this, this.deviceSettings);
-		this.featDatetime = new Datetime(this, this.deviceSettings);
-		this.featPluginInterop = new PluginInterOp(this, this.deviceSettings);
-
+		const { workspace, metadataCache } = this.app;
 		workspace.onLayoutReady(() => {
-			this.registerEvent(workspace.on('window-open', this.handleWindowOpen.bind(this)));
-			this.registerEvent(workspace.on('layout-change', this.handleLayoutChange.bind(this)));
-			this.registerEvent(workspace.on('file-open', this.handleFileOpen.bind(this)));
-			this.registerEvent(app.metadataCache.on('changed', this.handleMetaChange.bind(this)));
-			this.applySettings();
+			this.registerEvent(workspace.on('layout-change', () => this.refresh()));
+			this.registerEvent(workspace.on('file-open', () => this.refresh()));
+			this.registerEvent(metadataCache.on('changed', file => this.refresh(file)));
+			this.refresh();
 		});
 	}
 
 	onunload() {
-		const { featBanner, featIcon, featDatetime, featPluginInterop } = this;
-		featBanner.destroy();
-		featIcon.destroy();
-		featDatetime.destroy();
-		featPluginInterop.destroy();
-	}
-
-	//---------------------------------------------------
-	//
-	//  Methods
-	//
-	//---------------------------------------------------
-	processAll() {
-		this.app.workspace.iterateRootLeaves((leaf: WorkspaceLeaf) => {
-			const view = leaf.view as MarkdownView;
-			if (view) {
-				if (this.deviceSettings.bannerEnabled) {
-					const file = view?.file || null;
-					this.process(file, view);
-				} else {
-					this.remove();
-				}
-			}
-		});
-	}
-
-	async process(file?: TFile | null, view?: MarkdownView) {
-		const data = await this.compute(file, view);
-		if (!data) {
-			return;
-		}
-		if (!data.image) {
-			this.remove(data);
-			return;
-		}
-		if (!data.icon) {
-			data.needsUpdate = true;
-		}
-		if (this.deviceSettings.bannerEnabled) {
-			this.render(data);
-		}
-	}
-
-	async compute(file?: TFile | null, targetView?: MarkdownView): Promise<BannerData | null> {
-		const view = targetView || this.getActiveView();
-		if (file && view instanceof MarkdownView) {
-			const defaultData = this.createDefaultBannerData();
-			// @ts-ignore
-			const olddata: BannerData | null = Store.get(view?.leaf.id) || defaultData;
-			const newdata = this.createDefaultBannerData(view, olddata.viewMode);
-			const cachedMetadata = this.app.metadataCache.getFileCache(file);
-			const frontmatter = cachedMetadata?.frontmatter;
-
-			if (frontmatter) {
-				const settingProps = this.settingProperties;
-				const imageProp = settingProps.image;
-				const iconProp = settingProps.icon;
-				const datetimeProp = settingProps.datetime;
-
-				// parse for image property
-				if (frontmatter[imageProp]) {
-					newdata.image = frontmatter[imageProp];
-					newdata.filepath = file.path;
-					if (olddata.filepath !== newdata.filepath) {
-						newdata.needsUpdate = true;
-						newdata.isImageChange = true;
-					} else if (olddata.image !== newdata.image) {
-						newdata.needsUpdate = true;
-						newdata.isImageChange = true;
-						if (await Parse.isImagePropertiesUpdate(olddata.image, newdata.image, view)) {
-							newdata.isImagePropsUpdate = true;
-							newdata.isImageChange = false;
-						}
-					}
-				}
-
-				// parse for icon property if enabled
-				if (this.deviceSettings.iconEnabled) {
-					if (frontmatter[iconProp]) {
-						newdata.icon = frontmatter[iconProp];
-						newdata.filepath = file.path;
-						if (olddata.icon !== newdata.icon) {
-							newdata.needsUpdate = true;
-						}
-					} else if (olddata.icon) {
-						newdata.icon = null;
-						newdata.needsUpdate = true;
-					}
-				}
-
-				// parse for datetime property if enabled
-				if (this.deviceSettings.datetimeEnabled) {
-					if (frontmatter[datetimeProp]) {
-						newdata.datetime = frontmatter[datetimeProp];
-						newdata.filepath = file.path;
-						if (olddata.datetime !== newdata.datetime) {
-							newdata.needsUpdate = true;
-						}
-					} else if (olddata.datetime) {
-						newdata.datetime = null;
-						newdata.needsUpdate = true;
-					}
-				}
-			}
-			return newdata;
-		}
-		return null;
-	}
-
-	async render(data: BannerData) {
-		const { image, viewMode, lastViewMode, view, needsUpdate, isImageChange } = data;
-		const container = view?.containerEl;
-		if (container && (lastViewMode !== viewMode || needsUpdate)) {
-			const containers = container.querySelectorAll('.cm-scroller, .markdown-reading-view > .markdown-preview-view') as NodeListOf<HTMLElement>;
-			const imageOptions = await Parse.link(image || '', view);
-			const {
-				featBanner,
-				featIcon,
-				featDatetime,
-				featPluginInterop,
-			} = this;
-
-			const banners = featBanner.update(data, imageOptions, containers);
-			featIcon.update(data, banners);
-			featDatetime.update(data, banners);
-			featPluginInterop.update(data, banners);
-
-			if (!isImageChange) {
-				featBanner.replace(banners);
-			} else {
-				featBanner.inject(banners, containers);
-			}
-
-			featDatetime.check();
-
-			data.lastViewMode = viewMode;
-			container.dataset.sb = '';
-			// @ts-ignore
-			Store.set(view?.leaf.id, data);
-		}
-	}
-
-	remove(data?: BannerData) {
-		const view = data?.view || this.getActiveView();
-		if (view instanceof MarkdownView) {
-			const container = view?.containerEl;
-			if (container) {
-				const targets = container.querySelectorAll(`.${CSSClasses.Main}`);
-				targets.forEach((t) => {
-					t.remove()
-				});
-
-				this.updateMetaDOM(true);
-
-				// @ts-ignore
-				Store.delete(view?.leaf.id);
-				delete container.dataset.sb;
-			}
-		}
-	}
-
-	//----------------------------------
-	// Settings Methods
-	//----------------------------------
-	async loadSettings() {
-		const data = await this.loadData();
-		const mergedData = Settings.prepare(data);
-		this.settings = await SettingsMigrator.migrate(mergedData, this);
-		this.deviceSettings = this.settings[Settings.currentDevice];
-		this.settingProperties = this.settings.properties;
+		for (const view of this.views.keys()) this.remove(view);
+		this.updateTimer();
 	}
 
 	async saveSettings() {
-		await this.saveData(this.settings);
-		this.applySettings();
+		this.refresh(undefined, true);
+		try {
+			await this.saveData(this.settings);
+		} catch {
+			new Notice('Could not save banner settings.');
+		}
 	}
 
-	applySettings() {
+	private refresh(file?: TFile, force = false) {
+		const open = new Set<MarkdownView>();
+		this.app.workspace.iterateAllLeaves(leaf => {
+			const view = leaf.view;
+			if (!(view instanceof MarkdownView)) return;
+			open.add(view);
+			if (!file || file === view.file) this.update(view, force);
+		});
+		for (const view of this.views.keys()) {
+			if (!open.has(view)) this.remove(view);
+		}
+		this.updateTimer();
+	}
+
+	private update(view: MarkdownView, force: boolean) {
+		const { file, contentEl } = view;
 		const settings = this.deviceSettings;
-		const height = settings.height;
-		const noteOffset = settings.noteOffset;
-		const viewOffset = settings.viewOffset;
-		const radius = settings.bannerRadius;
-		const padding = settings.bannerPadding;
-		const fade = settings.bannerFade;
-		const vars = {} as any;
+		if (!file) return this.remove(view);
 
-		vars['height'] = `${height}px`;
-		vars['note-offset'] = `${noteOffset}px`;
-		vars['view-offset'] = `${viewOffset}px`;
-		vars['radius'] = `${radius[0]}px ${radius[1]}px ${radius[2]}px ${radius[3]}px`;
-		vars['padding'] = `${padding}px`;
-		vars['mask'] = (fade) ? CSSValue.RevertLayer : CSSValue.Initial;
-		vars['mask-webkit'] = (fade) ? CSSValue.RevertLayer : CSSValue.Initial;
+		const props = this.settings.properties;
+		const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!frontmatter) return this.remove(view);
 
-		if (settings.iconEnabled) {
-			const iconSize = settings.iconSize;
-			const iconRadius = settings.iconRadius;
-			const iconBackground = settings.iconBackground;
-			const iconBorder = settings.iconBorder;
-			const iconAlignment = settings.iconAlignment;
-			const iconOffset = settings.iconOffset;
+		const previous = this.views.get(view);
+		const sameNote = previous?.path === file.path;
+		const image = settings.bannerEnabled
+			? mediaProperty(frontmatter[props.image], sameNote ? previous.image : undefined) : '';
+		const icon = settings.iconEnabled && (image || settings.iconWithoutBanner)
+			? mediaProperty(frontmatter[props.icon], sameNote ? previous.icon : undefined) : '';
+		const autohide = props.autohide && (Boolean(image) || props.autohideWithoutBanner);
+		if (!image && !icon && !autohide) return this.remove(view);
 
-			vars['icon-size-w'] = `${iconSize}px`;
-			vars['icon-size-h'] = `${iconSize}px`;
-			vars['icon-radius'] = `${iconRadius}px`;
-			vars['icon-align-h'] = iconAlignment[0];
-			vars['icon-align-v'] = iconAlignment[1];
-			vars['icon-offset-x'] = `${iconOffset[0]}px`;
-			vars['icon-offset-y'] = `${iconOffset[1]}px`;
-			vars['icon-border'] = `${iconBorder}px`;
-			vars['icon-background'] = iconBackground ? CSSValue.RevertLayer : CSSValue.Transparent;
+		const dateValue: unknown = frontmatter[props.datetime];
+		const datetime = settings.datetimeEnabled && image
+			? (dateValue === true ? 'now' : propertyText(dateValue)) : '';
+		const containers = image || icon ? Array.from(contentEl.querySelectorAll<HTMLElement>(SCROLLERS)) : [];
+		if (!force && sameNote && previous.image === image &&
+			previous.icon === icon && previous.datetime === datetime &&
+			previous.banners.length === containers.length &&
+			containers.every((el, index) => previous.banners[index].parentElement === el)) {
+			return;
 		}
 
-		if (settings.datetimeEnabled) {
-			const dtAlignment = settings.datetimeAlignment;
-			const dtOffset = settings.datetimeOffset;
-			vars['dt-align-h'] = dtAlignment[0];
-			vars['dt-align-v'] = dtAlignment[1];
-			vars['dt-offset-x'] = `${dtOffset[0]}px`;
-			vars['dt-offset-y'] = `${dtOffset[1]}px`;
-		}
-
-		DomUtils.setCSSVariables(vars);
-
-		if (this.settings.properties.autohide) {
-			document.body.classList.add(CSSClasses.Autohide);
-		} else {
-			document.body.classList.remove(CSSClasses.Autohide);
-		}
-
-		this.processAll();
-	}
-
-	//----------------------------------
-	// Event Handlers
-	//----------------------------------
-	handleWindowOpen() {
-		const val = setInterval(() => {
-			const view = this.getActiveView();
-			if (view) {
-				clearInterval(val);
-				this.handleLayoutChange();
+		const options = image ? this.parser.link(image, file.path) : null;
+		if (image && !options) return this.remove(view);
+		const iconData = this.parser.icon(icon, file.path);
+		const renderHeader = options || iconData;
+		if (!renderHeader && !autohide) return this.remove(view);
+		const url = options?.url ?? '';
+		for (const banner of previous?.banners ?? []) {
+			if (!renderHeader || previous?.url !== url || !containers.some(el => el === banner.parentElement)) {
+				banner.remove();
 			}
-		}, 100);
-	}
-
-	handleLayoutChange() {
-		const view = this.getActiveView();
-		if (view) {
-			this.updateMetaDOM()
-			// @ts-ignore
-			if (!Store.exists(view?.leaf.id)) {
-				this.process(view.file, view);
-			}
-		} else {
-			Store.delete(this.getMostRecentLeafId());
 		}
-		this.featDatetime.check();
-	}
 
-	handleFileOpen(file: TFile) {
-		const view = this.getActiveView();
-		if (view instanceof MarkdownView) {
-			this.process(file, view);
-			this.updateMetaDOM();
+		const state: BannerState = {
+			path: file.path, image, icon, datetime,
+			url,
+			banners: renderHeader ? containers.map(getBanner) : [],
+			clocks: [],
+			video: url ? (previous?.url === url ? previous.video : isVideo(url)) : undefined,
+		};
+		this.views.set(view, state);
+		contentEl.dataset.sb = options ? 'banner' : iconData ? 'icon' : 'properties';
+		contentEl.toggleClass(CSSClasses.Autohide, autohide);
+		contentEl.setCssProps(cssVariables(settings));
+
+		for (const banner of state.banners) {
+			banner.toggleClass(CSSClasses.Static, !settings.bannerAnimation);
+			banner.toggleClass('sb-readable-width', settings.bannerReadableWidth);
+			updateIcon(banner, iconData, settings.iconSize);
+			if (!options) continue;
+			const clock = updateDatetime(banner, datetime, settings);
+			if (clock) state.clocks.push(clock);
 		}
-	}
 
-	handleMetaChange(file: TFile) {
-		this.app.workspace.iterateRootLeaves((leaf: WorkspaceLeaf) => {
-			const view = leaf.view as MarkdownView;
-			if (view.file === file) {
-				this.process(file, view);
-			}
+		if (!options || !state.video) return;
+		void state.video.then(video => {
+			// A slow media response may arrive after a tab switch or plugin unload.
+			if (this.views.get(view) !== state || view.file !== file) return;
+			for (const banner of state.banners) updateBanner(banner, options, video);
 		});
 	}
 
-	//----------------------------------
-	// Helper Methods
-	//----------------------------------
-	updateMetaDOM(reset = false) {
-		if (this.settings.properties.autohide) {
-			const inlines = document.querySelectorAll('.workspace-leaf-content[data-sb] .inline-title');
-			const metas = document.querySelectorAll('.workspace-leaf-content[data-sb] .metadata-container');
-			if (inlines.length > 0 && metas.length > 0) {
-				inlines.forEach((inline, idx) => {
-					const el = metas[idx];
-					if (el) {
-						if (reset) {
-							inline.after(metas[idx]);
-						} else {
-							inline.before(metas[idx]);
-						}
-					}
-				})
-			}
+	private remove(view: MarkdownView) {
+		const state = this.views.get(view);
+		if (!state) return;
+		for (const banner of state.banners) banner.remove();
+		this.views.delete(view);
+		const { contentEl } = view;
+		delete contentEl.dataset.sb;
+		contentEl.removeClass(CSSClasses.Autohide);
+		for (const key of Object.keys(cssVariables(this.deviceSettings))) {
+			contentEl.style.removeProperty(key);
 		}
 	}
 
-	getActiveView(): MarkdownView | null {
-		return this.app.workspace.getActiveViewOfType(MarkdownView) || null;
-	}
-
-	getMostRecentLeafId(): string | null {
-		const leaf = this.app.workspace.getMostRecentLeaf();
-		// @ts-ignore
-		return leaf.id;
-	}
-
-	createDefaultBannerData(view?: MarkdownView | null, lastViewMode?: ViewMode | null): BannerData {
-		let viewMode = null;
-		if (view) {
-			viewMode = ((view.getMode() || null) === ViewMode.Reading) ? ViewMode.Reading : ViewMode.Source;
-		}
-		return {
-			filepath: null,
-			image: null,
-			icon: null,
-			datetime: null,
-			viewMode,
-			lastViewMode: lastViewMode || null,
-			isImagePropsUpdate: false,
-			isImageChange: false,
-			needsUpdate: false,
-			view,
+	private updateTimer() {
+		const win = this.app.workspace.rootSplit.win;
+		const running = Array.from(this.views.values()).some(state => state.clocks.length);
+		if (running && this.interval === undefined) {
+			this.interval = win.setInterval(() => {
+				for (const state of this.views.values()) {
+					for (const clock of state.clocks) setTime(clock, this.deviceSettings);
+				}
+			}, 1000);
+		} else if (!running && this.interval !== undefined) {
+			win.clearInterval(this.interval);
+			this.interval = undefined;
 		}
 	}
 }

@@ -1,9 +1,11 @@
 import esbuild from 'esbuild';
 import process from 'process';
-import builtins from 'builtin-modules';
+import { builtinModules } from 'node:module';
+import { existsSync } from 'node:fs';
 import { sassPlugin } from 'esbuild-sass-plugin';
 import { cp, readFile } from 'node:fs/promises';
-import 'dotenv/config';
+
+if (existsSync('.env')) process.loadEnvFile();
 
 const getBanner = async () => {
 	const manifest = JSON.parse(await readFile('./manifest.json', 'utf-8'));
@@ -17,24 +19,19 @@ const prod = (process.argv[2] === 'production');
 const vaultCopy = {
 	name: 'vault-copy',
 	setup(build) {
-		build.onEnd(async () => {
-			const vaultPluginPath = process.env.VAULT_PLUGIN_PATH;
-			if (vaultPluginPath) {
-				try {
-					await Promise.all([
-						cp('manifest.json', `${vaultPluginPath}/manifest.json`, { overwrite: true }),
-						cp('dist/main.js', `${vaultPluginPath}/main.js`, { overwrite: true }),
-						cp('dist/styles.css', `${vaultPluginPath}/styles.css`, { overwrite: true }),
-					]);
-				} catch (copyError) {
-					console.error('Error copying files:', copyError);
-				}
-			}
+		build.onEnd(async ({ errors }) => {
+			const destination = process.env.VAULT_PLUGIN_PATH;
+			if (!destination || errors.length) return;
+			await Promise.all([
+				cp('manifest.json', `${destination}/manifest.json`),
+				cp('dist/main.js', `${destination}/main.js`),
+				cp('dist/styles.css', `${destination}/styles.css`),
+			]);
 		});
 	},
 };
 
-const context = await esbuild.context({
+const options = {
 	banner: {
 		js: await getBanner(),
 	},
@@ -57,7 +54,8 @@ const context = await esbuild.context({
 		'@lezer/common',
 		'@lezer/highlight',
 		'@lezer/lr',
-		...builtins],
+		...builtinModules,
+	],
 	format: 'cjs',
 	target: 'es2018',
 	logLevel: 'info',
@@ -66,11 +64,11 @@ const context = await esbuild.context({
 	outdir: 'dist',
 	plugins: [sassPlugin(), vaultCopy],
 	minify: prod,
-});
+};
 
 if (prod) {
-	await context.rebuild();
-	process.exit(0);
+	await esbuild.build(options);
 } else {
+	const context = await esbuild.context(options);
 	await context.watch();
 }

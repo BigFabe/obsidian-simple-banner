@@ -1,74 +1,32 @@
 import { Platform } from 'obsidian';
-import { BannerData, DeviceSettings } from '../types/interfaces';
+import { IconData } from '../types/interfaces';
 import { CSSClasses, IconType } from '../types/enums';
-import { FeatureBase } from './base';
-import DomUtils from '../utils/domutils';
-import Parse from '../utils/parse';
-import SimpleBanner from '../main';
+import { cssString } from '../utils/domutils';
 
-export default class Icon extends FeatureBase {
-	//----------------------------------
-	// Variables
-	//----------------------------------
-
-	//----------------------------------
-	// Constructor
-	//----------------------------------
-	constructor(plugin: SimpleBanner, settings: DeviceSettings) {
-		super(plugin, settings);
+export function updateIcon(banner: HTMLElement, icon: IconData | null, size: number) {
+	let container = banner.querySelector<HTMLElement>(`:scope > .${CSSClasses.Icon}`);
+	if (!icon) {
+		container?.remove();
+		return;
 	}
-
-	//----------------------------------
-	// Lifecycle
-	//----------------------------------
-	destroy() {
+	if (!container) {
+		container = banner.createDiv({ cls: CSSClasses.Icon, prepend: true });
+		container.toggleClass(CSSClasses.IsWindows, Platform.isWin);
 	}
+	const element = container.querySelector('div') ?? container.createDiv();
+	element.dataset.type = icon.type;
+	const value = cssString(icon.value);
+	element.setCssProps({
+		'--sb-icon-value': icon.type === IconType.Link ? `url(${value})` : value,
+		'--sb-icon-fontsize': icon.type === IconType.Text ? fontSize(element, icon.value, size) : '',
+	});
+}
 
-	//----------------------------------
-	// Methods
-	//----------------------------------
-	async update(data: BannerData, banners: HTMLElement[]) {
-		const { iconEnabled, iconSize } = this.settings;
-		let calculatedFontSize: string | null = null;
-
-		for (let i = 0, n = banners.length; i < n; i += 1) {
-			const banner = banners[i];
-			const { icon, view } = data;
-			let container = banner.querySelector(`.${CSSClasses.Icon}`) || null;
-			const hasContainer = container !== null;
-			if (hasContainer) {
-				container?.classList.add(CSSClasses.Static);
-			}
-			if (iconEnabled && icon) {
-				if (!hasContainer) {
-					container = document.createElement('div');
-					container.classList.add(CSSClasses.Icon);
-					if (Platform.isWin) {
-						container.classList.add(CSSClasses.IsWindows);
-					}
-					const div = document.createElement('div');
-					container.appendChild(div);
-					banner.prepend(container);
-				}
-
-				const iconElement = container?.querySelector('div') as HTMLElement;
-				let { value, type } = await Parse.icon(icon, view);
-
-				value = value?.replace(/([#.:[\\]"])/g, '\\$1') || '';
-				iconElement.dataset.type = type;
-
-				const vars = {} as any;
-				vars['icon-value'] = type === IconType.Link ? `url(${value})` : `"${value}"`;
-
-				if (type === IconType.Text) {
-					calculatedFontSize = calculatedFontSize ? calculatedFontSize : DomUtils.calculateFontsize(value, iconSize);
-					vars['icon-fontsize'] = calculatedFontSize;
-				}
-				DomUtils.setCSSVariables(vars, iconElement);
-			} else if (hasContainer) {
-				data.icon = null;
-				container?.remove();
-			}
-		}
-	}
+function fontSize(element: HTMLElement, text: string, size: number) {
+	const sample = element.createSpan({ cls: 'sb-icon-measure', text: text.toUpperCase() });
+	sample.setCssProps({ 'font-size': `${size}px` });
+	const width = sample.offsetWidth;
+	sample.remove();
+	const scale = width > 0 ? Math.min(1, (size - 16) / width) : 1;
+	return `${Math.max(1, Math.floor(size * scale))}px`;
 }

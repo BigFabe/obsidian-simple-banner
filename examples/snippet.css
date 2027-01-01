@@ -28,10 +28,8 @@ body {
 	/* Background image offsets */
 	--sb-img-x: 0;
 	--sb-img-y: 0;
-	/* Mask/Gradient that is applied over the image */
-	--sb-mask: linear-gradient(180deg, transparent 25%, var(--background-primary));
-	/* iOS/iPadOS/Safari specific workaround  */
-	--sb-mask-webkit: -webkit-linear-gradient(270deg, transparent 25%, var(--background-primary));
+	/* Portion of the image that fades to transparent */
+	--sb-fade-height: 75%;
 
 	/* -------------------------------
 	  Icon Variables
@@ -112,11 +110,11 @@ div.simple-banner {
 	 * Look into /src/scss/banner.scss for the current implementation
 	*/
 }
-div.simple-banner:before {
-	/* Shadow Layer underneath */
+div.simple-banner > .sb-media {
+	/* The mask here fades the image or video, leaving the icon and clock visible. */
 }
-div.simple-banner:after {
-	/* This where the image will be loaded into */
+div.simple-banner > .sb-media:before {
+	/* Image and shadow */
 }
 
 

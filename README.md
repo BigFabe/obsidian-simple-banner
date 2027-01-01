@@ -1,24 +1,10 @@
-> [!IMPORTANT]  
-> Since the developer stopped using Obsidian. This repository has been archived.
-
 # Simple Banner
+
+This fork is maintained by [BigFabe](https://github.com/BigFabe/obsidian-simple-banner). It continues [Sandro Ducceschi’s original plugin](https://github.com/eatcodeplay/obsidian-simple-banner), which has been archived.
 
 Enhance your Obsidian notes with header images, icons, dates and times. Flexible, customizable - fun!
 
 ![](https://repository-images.githubusercontent.com/973810470/011547eb-2e67-49c0-9d34-3786b8bfdca0)
-
-### Update: `v0.5.0`:
-
-* **New setting - View offset:** This allows you to move the entire note view up and down. <br/>Useful if you have other plugins on top that push simple banner down.
-* **Fixed:** Note Offset was not applied when "Autohide frontmatter/properties" was disabled. This is now fixed. <br/><br/>
-ℹ️ If your current view is affected by this change. Check your Note Offset Setting and correct the value.
-
-### Update: `v0.4.0`:
-
-* **Experimental feature:** Support for video files.
-* **Other Changes:**
-  * Support for relative paths (many thanks Albert O'Shea for the [Pull request](https://github.com/eatcodeplay/obsidian-simple-banner/pull/6))
-  * Small text changes to the settings as requested by the Obsidian Team
 
 ## Key features
 
@@ -27,36 +13,28 @@ Enhance your Obsidian notes with header images, icons, dates and times. Flexible
 * **Want an icon? We got icons!** With support for Text, Emojis and external as well as internal images (secondary frontmatter property required though).
 * **Want to add time and dates?** Yup, that's also supported.
 * Frontmatter properties are **customizable**.
-* Property value is **always a well-formed url/link**, so you can use it for other things as well - like [Dataview](https://github.com/blacksmithgu/obsidian-dataview).
+* Property value is **preserved as entered**, so you can use it for other things as well - like [Dataview](https://github.com/blacksmithgu/obsidian-dataview).
 * **Visually appealing and UX friendly:** Autohide your Frontmatter properties nicely or keep them close to you.
 * Options to control **image repeat** and horizontal/vertical **offset**.
-* **Customize to your hearts content:** all settings can be change on a per device basis (desktop, tablet, mobile).
+* Configure banner, icon and date appearance separately for desktop, tablet and phone.
 * Highly optimized plugin that is **fast** and **small**.
-
-
 
 ## Demo
 
 #### Features Demo v0.1.0
 https://github.com/user-attachments/assets/1418a892-f31b-4298-9892-7fa745e02532
 
-
-
 #### Features Demo v0.2.0
 https://github.com/user-attachments/assets/b8b7f552-5f68-4f0a-ad5f-c0d208df30e7
-
-
 
 #### Features Demo v0.3.0
 
 https://github.com/user-attachments/assets/1bcf82db-9e7c-4e54-b081-ccafdd8c937b
 
-
-
 ## Examples
 
 > [!NOTE]
-> For demonstration purposes the below examples are shown as `YAML` syntax.
+> For demonstration purposes the examples use YAML. Quote Wikilinks and Markdown links so YAML treats them as text.
 >
 > * You can add an image in  `Source Mode` or `Live Preview`
 > * The examples assume you left the default property name `banner` (changeable in the [settings](#Settings)).
@@ -72,16 +50,16 @@ banner: https://link.com/to/your/image.jpg
 # Internal Asset (Wikilink).
 # Optional: add a ! infront, to make it embeddable for things like Dataview
 ---
-banner: [[path/image.jpg]]
+banner: "[[path/image.jpg]]"
 ---
 
 # Internal or External Asset (Markdown Link)
 # Optional: add a ! infront, to make it embeddable
 ---
-banner: [](path/image.jpg)
+banner: "[](path/image.jpg)"
 ---
 
-# Or even an Obsidian URL (will be transformed to a Wikilink)
+# Obsidian URL (resolved within this vault without rewriting the note)
 ---
 banner: obsidian://open?vault=my-vault&file=path%2Fimage.jpg
 ---
@@ -89,7 +67,7 @@ banner: obsidian://open?vault=my-vault&file=path%2Fimage.jpg
 
 Obviously you can do this either in `Source Mode` or `Live Preview` .
 
-Want to add an vertical offset? Sure thing - positive or negative numbers are supported:
+Want to add a vertical offset? Sure thing - positive or negative numbers are supported:
 
 ```yaml
 # External URL
@@ -99,12 +77,12 @@ banner: https://link.com/to/your/image.jpg#20
 
 # Internal Asset (Wikilink)
 ---
-banner: [[path/image.jpg|20]]
+banner: "[[path/image.jpg|20]]"
 ---
 
 # Internal Asset (Markdown)
 ---
-banner: [20](path/image.jpg)
+banner: "[20](path/image.jpg)"
 ---
 ```
 
@@ -118,12 +96,12 @@ banner: https://link.com/to/your/image.jpg#20x20
 
 # Internal Asset (Wikilink)
 ---
-banner: [[path/image.jpg|20x20]]
+banner: "[[path/image.jpg|20x20]]"
 ---
 
 # Internal Asset (Markdown)
 ---
-banner: [20x20](path/image.jpg)
+banner: "[20x20](path/image.jpg)"
 ---
 ```
 
@@ -137,82 +115,66 @@ banner: https://link.com/to/your/image.jpg#20x20,repeat
 
 # Internal Asset (Wikilink)
 ---
-banner: [[path/image.jpg|20x20,repeat]]
+banner: "[[path/image.jpg|20x20,repeat]]"
 ---
 
 # Internal Asset (Markdown)
 ---
-banner: [20x20,repeat](path/image.jpg)
+banner: "[20x20,repeat](path/image.jpg)"
 ---
 ```
 
-Now that you got the basics down? Want to add an icon? It's a simple as:
+Enable **Show icon** and **Show datetime** to display these optional properties.
 ```yaml
 ---
-banner: [[path/image.jpg|20x20,repeat]]
+banner: "[[path/image.jpg|20x20,repeat]]"
 icon: ❤️
+datetime: "2026-02-14T09:30"
 ---
 ```
 
+### Random banners and icons
 
+Use a YAML list to pick a random banner or icon when you open the note. The choice stays the same while you edit that note. Existing unquoted Wikilinks such as `banner: [[path/image.jpg]]` are also recognized when Obsidian parses them as a nested list.
 
+```yaml
+---
+banner:
+  - "[[forest.jpg]]"
+  - "[[mountain.jpg|20]]"
+icon:
+  - "🌲"
+  - "⛰️"
+datetime: now
+---
+```
 
 ## Settings
 
-Since `0.2.0` you can customize the appearance and behavior of Simple Banner per device.
+Banner, icon and datetime settings apply to the current device type. Property names and both autohide options apply across devices.
 
-> [!NOTE]
->
-> * You will only see the settings that are relevant for the device you are currently using.
-> * Earlier settings will be migrated, so you don't loose your current settings.
+- **Limit banner to readable line length** follows Obsidian’s readable line length setting. When readable line length is off, the banner and icon can use the full width.
+- **Fade height** controls how much of the image fades into the background. The default is the bottom 75%. Turn off **Animate banner** to skip the entrance animations.
+- **Autohide frontmatter/properties** reveals collapsed properties when you hover over the top of the note. Expanded properties remain editable. Enable **Autohide without a banner** to include notes without images. You can also switch off **Show banner** and use autohide on its own.
+- **Show icon without a banner** reserves just enough room for the icon above the note. Enable **Show icon** first.
+- **Show datetime** displays the current time on banners without a date unless **Only with property** is enabled. Set `datetime: now` (text) or `datetime: true` (checkbox) for a live clock on selected notes. **Clock background** adds contrast behind the date and time.
 
-The settings can bebroken down into two sections:
-
-**Simple Banner - Device specific settings:**
-
-* Enable or disable Simple Banner
-* If enabled it will reveal all the customization options to you
-* You can also enable or disable the icon here
-* If you enable the icon, more settings will be available to you
-
-**Frontmatter Settings:**
-
-- These settings are global
-- **Banner Property:** Change the name of the banner frontmatter property that the plugin looks for (default is `banner`).
-- **Icon Property:** Change the name of the iocn frontmatter property that the plugin looks for (default is `icon`).
-
-
+External media loads from its original host. If the file type is unclear, the plugin may also send an HTTP HEAD request to that host to identify videos. Use vault attachments to keep media local.
 
 ## Installation
 
-### From the Obsidian Community Plugins Tab:
+This fork uses the original plugin ID, `simple-banner`. If you already have the original installed, disable it first and keep its `data.json` to retain your settings.
 
-1.  Open Obsidian.
-2.  Go to `Settings` -> `Community plugins`.
-3.  Make sure `Safe mode` is off.
-4.  Click `Browse` and search for "Simple Banner".
-5.  Click `Install` and then `Enable` the plugin.
+1. Download `main.js`, `styles.css` and `manifest.json` from a [release of this fork](https://github.com/BigFabe/obsidian-simple-banner/releases), or [build them locally](CONTRIBUTING.md).
+2. Copy the three files into `<vault>/.obsidian/plugins/simple-banner/`.
+3. Reload Obsidian and enable **Simple Banner** under **Settings → Community plugins**.
 
-### Manually:
-
-You can install it either by using [BRAT](https://obsidian.md/plugins?id=obsidian42-brat) or manually by following the instructions below:
-
-1.  Download the latest release from the [Releases](https://github.com/eatcodeplay/obsidian-simple-banner/releases) page.
-2.  Extract the downloaded ZIP content into a new folder in your Obsidian vault's plugins folder (e.g., `<your_vault>/.obsidian/plugins/simple-banner`).
-3.  **Note:** On some operating systems, the `.obsidian` folder might be hidden. Make sure to show hidden files in your file explorer.
-4.  Open Obsidian.
-5.  Go to `Settings` -> `Community plugins`.
-6.  Make sure `Safe mode` is off.
-7.  Find "Simple Banner" in the list and enable it.
+If the settings appear but banners are missing, check that `styles.css` is installed next to `main.js` and comes from the same release.
 
 ## Contributing
 
-If you find any issues or have suggestions for improvements, feel free to open an issue or submit a pull request on the [GitHub repository](https://github.com/eatcodeplay/obsidian-simple-banner/).
+See the [contributing guide](CONTRIBUTING.md) for local builds and [report issues here](https://github.com/BigFabe/obsidian-simple-banner/issues).
 
 ## License
 
 [MIT License](LICENSE)
-
----
-
-**Enjoy adding Banners and Icons to your notes!**

@@ -1,50 +1,25 @@
-import { MarkdownView } from 'obsidian';
-import { IconType, ViewMode } from './enums';
-
-//----------------------------------
-// Plugin Interfaces
-//----------------------------------
-export interface BannerData {
-	filepath: string | null;
-	image: string | null;
-	icon: string | null,
-	datetime: string | null,
-	viewMode: ViewMode | null;
-	lastViewMode: ViewMode | null;
-	isImageChange: boolean;
-	isImagePropsUpdate: boolean;
-	needsUpdate: boolean;
-	view: MarkdownView | null | undefined;
-}
+import { IconType } from './enums';
 
 export interface ImageOptions {
-	url: string,
-	external: boolean,
+	url: string;
 	x: number;
 	y: number;
-	type: string | null;
 	repeatable: boolean;
 }
 
 export interface IconData {
-	value: string | null,
-	type: IconType,
-}
-
-export interface Datastore {
-	[key: string]: BannerData;
+	value: string;
+	type: IconType;
 }
 
 //----------------------------------
 // Settings Interfaces
 //----------------------------------
 export interface SimpleBannerSettings {
-	desktop: DeviceSettings
-	tablet: DeviceSettings
-	phone: DeviceSettings
+	desktop: DeviceSettings;
+	tablet: DeviceSettings;
+	phone: DeviceSettings;
 	properties: PropertySettings;
-
-	[key: string]: any;
 }
 
 export interface DeviceSettings {
@@ -52,53 +27,58 @@ export interface DeviceSettings {
 	height: number;
 	viewOffset: number;
 	noteOffset: number;
-	bannerRadius: Array<number>;
+	bannerRadius: number[];
 	bannerPadding: number;
 	bannerFade: boolean;
+	bannerFadeHeight: number;
+	bannerReadableWidth: boolean;
+	bannerAnimation: boolean;
 
-	iconEnabled: boolean,
+	iconEnabled: boolean;
+	iconWithoutBanner: boolean;
 	iconSize: number;
 	iconRadius: number;
 	iconBackground: boolean;
 	iconBorder: number;
-	iconAlignment: Array<string>;
-	iconOffset: Array<number>;
+	iconAlignment: string[];
+	iconOffset: number[];
 
 	datetimeEnabled: boolean;
-	datetimeOnPropOnly: boolean,
-	datetimeAlignment: Array<string>;
-	datetimeOffset: Array<number>;
+	datetimeOnPropOnly: boolean;
+	datetimeBackground: boolean;
+	datetimeAlignment: string[];
+	datetimeOffset: number[];
 	datetimeTimeFormat: string;
 	datetimeDateFormat: string;
-
-	interop: {
-	}
 }
 
 export interface PropertySettings {
 	autohide: boolean;
+	autohideWithoutBanner: boolean;
 	image: string;
 	icon: string;
 	datetime: string;
 }
 
 export interface SettingCompOptions {
-	title?: string;
-	description?: string | DocumentFragment;
-	placeholder?: string;
-	placeholders?: Array<string>;
-	choices?: ValueLabelPair[];
-	classes?: Array<string>;
-	resettable?: boolean;
-	float?: boolean,
-	isValueArray?: boolean,
-	length?: number,
-	resetValue?: any,
-	allowEmpty?: boolean,
+	title: string;
+	description: string | DocumentFragment;
+	classes?: string[];
 	refreshOnUpdate?: boolean;
 }
 
-export interface ValueLabelPair {
-	value: any,
-	label: string,
+export interface TextOptions extends SettingCompOptions {
+	placeholder: string;
+	resetValue: string;
+	allowEmpty?: boolean;
+}
+
+export interface DropdownOptions extends SettingCompOptions {
+	choices: { value: string; label: string }[];
+	resetValue: string;
+}
+
+export interface NumberOptions extends SettingCompOptions {
+	placeholder: string;
+	resetValue: number | number[];
 }

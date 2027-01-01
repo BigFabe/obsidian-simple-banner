@@ -1,5 +1,5 @@
 /* -------------------------------
-  Icon
+  Date and time
 ------------------------------- */
 div.simple-banner {
 	& > div.date-time {
@@ -14,7 +14,7 @@ div.simple-banner {
 		inset: 0;
 		transform: translate(0, 0);
 		padding: var(--sb-padding);
-		animation: fade-in 0.7s linear forwards, datetime-anim 0.8s ease-out forwards;
+		animation: sb-fade-in 0.7s linear forwards, sb-datetime-anim 0.8s ease-out forwards;
 		will-change: transform, opacity;
 		user-select: none;
 		mix-blend-mode: var(--sb-dt-blendmode);
@@ -28,6 +28,12 @@ div.simple-banner {
 			transform: translate(var(--sb-dt-offset-x), var(--sb-dt-offset-y));
 			filter: var(--sb-dt-filter);
 			z-index: 2;
+
+			&.sb-clock-background {
+				background-color: color-mix(in srgb, var(--background-primary) 80%, transparent);
+				padding: var(--size-4-2) var(--size-4-3);
+				border-radius: var(--radius-m);
+			}
 
 			& > span {
 				box-sizing: border-box;

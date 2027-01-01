@@ -1,80 +1,58 @@
-/* -------------------------------
-  Banner
-------------------------------- */
 div.simple-banner {
 	position: absolute;
 	inset: 0;
-	z-index: 1;
+	z-index: 0;
 	width: calc(100% - (var(--sb-padding) * 2));
 	height: 100%;
-	margin-left: var(--sb-padding);
+	margin-inline: auto;
 	max-height: var(--sb-height);
-	padding: var(--size-4-3) var(--size-4-3) 0 var(--size-4-3);
-	transform: translate3d(0,0,0);
+	padding: var(--size-4-3) var(--size-4-3) 0;
 	user-select: none;
+	pointer-events: none;
 
-	& > video {
-		inset: 0;
-		position: absolute;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		z-index: 2;
-		animation: fade-in 0.7s linear forwards, banner-anim 0.8s ease-out;
-		object-position: calc(50% + var(--sb-img-x)) calc(50% + var(--sb-img-y));
-		border-radius: var(--sb-radius);
-		transition: object-position 0.5s ease-in-out;
-		will-change: object-position;
-		transform: translate3d(0,0,0);
-	}
-
-	&:before {
-		content: '';
+	/* Mask the stationary media layer so the real theme background shows
+	   through. WebKit can animate the image independently of the mask. */
+	& > .sb-media {
 		position: absolute;
 		inset: 0;
-		z-index: 2;
-		box-shadow: inset 0 2px 4px 1px rgba(0, 0, 0, 0.1);
-		border-radius: var(--sb-radius);
-		background-color: rgba(0,0,0,.2);
-		background-image: var(--sb-url);
-		background-repeat: var(--sb-repeat);
-		background-size: var(--sb-size);
-		background-position-x: calc(50% + var(--sb-img-x));
-		background-position-y: calc(50% + var(--sb-img-y));
-		animation: fade-in 0.7s linear forwards, banner-anim 0.8s ease-out;
-		transition: background-position-x 0.5s ease-in-out, background-position-y 0.5s ease-in-out;
-		will-change: transform, background-position-x, background-position-y;
-		transform-style: preserve-3d;
-		backface-visibility: hidden;
-		transform: translate3d(0,0,0);
-	}
-
-	&:after {
-		position: absolute;
-		inset: 0;
-		z-index: 3;
-		content: '';
-		border-radius: var(--sb-radius);
-		background: var(--sb-mask);
-		background: var(--sb-mask-webkit);
-		transform: translate3d(0,0,0);
 		overflow: hidden;
+		border-radius: var(--sb-radius);
+		--sb-mask: linear-gradient(to bottom, black calc(100% - var(--sb-fade-height)), transparent);
+		-webkit-mask-image: var(--sb-mask);
+		mask-image: var(--sb-mask);
+
+		& > video {
+			position: absolute;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			object-position: calc(50% + var(--sb-img-x)) calc(50% + var(--sb-img-y));
+			transition: object-position 0.5s ease-in-out;
+			animation: sb-fade-in 0.7s linear;
+		}
+
+		&:before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			box-shadow: inset 0 2px 4px 1px rgba(0, 0, 0, 0.1);
+			background-color: rgba(0, 0, 0, 0.2);
+			background-image: var(--sb-url);
+			background-repeat: var(--sb-repeat);
+			background-size: var(--sb-size);
+			background-position: calc(50% + var(--sb-img-x)) calc(50% + var(--sb-img-y));
+			animation: sb-fade-in 0.7s linear, sb-banner-anim 0.8s ease-out;
+			transition: background-position 0.5s ease-in-out;
+		}
 	}
 
-	&.static:after {
+	&.static > .sb-media:before, &.static > .sb-media > video {
 		animation: none;
-	}
-
-	& + div {
-		position: relative;
-		z-index: 4;
+		transition: none;
 	}
 }
 
-body {
-	&.is-phone, &.is-tablet {
-		div.simple-banner {
-			width: calc(100% - (var(--sb-padding) * 2));
-		}
-	}
+.markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .simple-banner.sb-readable-width,
+.markdown-preview-view.is-readable-line-width > .simple-banner.sb-readable-width {
+	max-width: var(--file-line-width);
 }

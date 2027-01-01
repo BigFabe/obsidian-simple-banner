@@ -1,7 +1,7 @@
-import { App, Platform, PluginSettingTab, sanitizeHTMLToDom, Setting } from 'obsidian';
+import { App, Platform, PluginSettingTab, requireApiVersion, sanitizeHTMLToDom, Setting } from 'obsidian';
 import SimpleBanner from '../main';
 import { DeviceType } from '../types/enums';
-import { SettingCompOptions, SimpleBannerSettings } from '../types/interfaces';
+import { DropdownOptions, NumberOptions, SettingCompOptions, SimpleBannerSettings, TextOptions } from '../types/interfaces';
 
 const DEFAULT_SETTINGS: SimpleBannerSettings = {
 	desktop: {
@@ -12,8 +12,12 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 		bannerRadius: [8, 8, 8, 8],
 		bannerPadding: 8,
 		bannerFade: true,
+		bannerFadeHeight: 75,
+		bannerReadableWidth: false,
+		bannerAnimation: true,
 
 		iconEnabled: false,
+		iconWithoutBanner: false,
 		iconSize: 96,
 		iconRadius: 8,
 		iconBackground: true,
@@ -23,13 +27,11 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 
 		datetimeEnabled: false,
 		datetimeOnPropOnly: false,
+		datetimeBackground: false,
 		datetimeAlignment: ['flex-end', 'flex-start'],
 		datetimeOffset: [0, 0],
 		datetimeTimeFormat: 'HH:mm',
 		datetimeDateFormat: 'dddd, MMMM Do YYYY',
-
-		interop: {
-		},
 	},
 
 	tablet: {
@@ -40,8 +42,12 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 		bannerRadius: [8, 8, 8, 8],
 		bannerPadding: 8,
 		bannerFade: true,
+		bannerFadeHeight: 75,
+		bannerReadableWidth: false,
+		bannerAnimation: true,
 
 		iconEnabled: false,
+		iconWithoutBanner: false,
 		iconSize: 96,
 		iconRadius: 8,
 		iconBackground: true,
@@ -51,13 +57,11 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 
 		datetimeEnabled: false,
 		datetimeOnPropOnly: false,
+		datetimeBackground: false,
 		datetimeAlignment: ['flex-end', 'flex-start'],
 		datetimeOffset: [0, 0],
 		datetimeTimeFormat: 'HH:mm',
 		datetimeDateFormat: 'dddd, MMMM Do YYYY',
-
-		interop: {
-		},
 	},
 
 	phone: {
@@ -68,8 +72,12 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 		bannerRadius: [8, 8, 8, 8],
 		bannerPadding: 8,
 		bannerFade: true,
+		bannerFadeHeight: 75,
+		bannerReadableWidth: false,
+		bannerAnimation: true,
 
 		iconEnabled: false,
+		iconWithoutBanner: false,
 		iconSize: 56,
 		iconRadius: 8,
 		iconBackground: true,
@@ -79,22 +87,33 @@ const DEFAULT_SETTINGS: SimpleBannerSettings = {
 
 		datetimeEnabled: false,
 		datetimeOnPropOnly: false,
+		datetimeBackground: false,
 		datetimeAlignment: ['flex-end', 'flex-start'],
 		datetimeOffset: [0, 0],
 		datetimeTimeFormat: 'HH:mm',
 		datetimeDateFormat: 'dddd, MMMM Do YYYY',
-
-		interop: {
-		},
 	},
 
 	properties: {
 		autohide: true,
+		autohideWithoutBanner: false,
 		image: 'banner',
 		icon: 'icon',
 		datetime: 'datetime',
 	},
 }
+interface Row {
+	name: string;
+	desc: string | DocumentFragment;
+	render: (setting: Setting) => void;
+}
+
+interface Group {
+	type: 'group';
+	heading?: string;
+	items: Row[];
+}
+
 const ICON_RESET = 'rotate-ccw';
 const TEXT_RESET = 'Restore default';
 
@@ -120,171 +139,209 @@ export default class Settings extends PluginSettingTab {
 		return DeviceType.Desktop;
 	}
 
-	static prepare(data: any): SimpleBannerSettings {
-		const isObject = (obj: any) => obj && typeof obj === 'object' && !Array.isArray(obj);
-		const merged: SimpleBannerSettings = { ...DEFAULT_SETTINGS };
+	static prepare(data: Partial<SimpleBannerSettings>): SimpleBannerSettings {
+		// Copy the arrays too. Editing a setting must not change its reset value.
+		const defaults = structuredClone(DEFAULT_SETTINGS);
+		return {
+			desktop: { ...defaults.desktop, ...data.desktop },
+			tablet: { ...defaults.tablet, ...data.tablet },
+			phone: { ...defaults.phone, ...data.phone },
+			properties: { ...defaults.properties, ...data.properties },
+		};
+	}
 
-		for (const key in data) {
-			if (data.hasOwnProperty(key)) {
-				const dataValue = data[key];
-				if (isObject(dataValue) && merged.hasOwnProperty(key) && isObject(merged[key])) {
-					merged[key] = { ...merged[key], ...dataValue };
-				} else {
-					merged[key] = dataValue as any;
-				}
+	getSettingDefinitions(): Group[] {
+		const groups: Group[] = [
+			{ type: 'group', items: this.createBannerSettings() },
+			{ type: 'group', heading: 'Frontmatter', items: this.createFrontmatterSettings() },
+			{ type: 'group', heading: 'Icon', items: this.createIconSettings() },
+		];
+		if (this.plugin.settings[Settings.currentDevice].bannerEnabled) {
+			groups.push({ type: 'group', heading: 'Datetime', items: this.createDatetimeSettings() });
+		}
+		return groups;
+	}
+
+	// Obsidian before 1.13 uses display() instead of setting definitions.
+	display(): void {
+		this.containerEl.empty();
+		for (const { heading, items } of this.getSettingDefinitions()) {
+			if (heading) new Setting(this.containerEl).setHeading().setName(heading).setClass('sbs-heading');
+			for (const item of items) {
+				item.render(new Setting(this.containerEl).setName(item.name).setDesc(item.desc));
 			}
 		}
-		return merged;
 	}
 
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-
-		const currentDevice = Settings.currentDevice;
-		const settings = this.plugin.settings[currentDevice];
-
-		this.createBannerSettings();
-		if (settings.bannerEnabled) {
-			this.createFrontmatterSettings();
-			this.createIconSettings();
-			this.createDatetimeSettings();
-			// this.createInteropSettings();
-		}
+	private refreshSettings() {
+		if (requireApiVersion('1.13.0')) this.update();
+		else this.display();
 	}
 
-	createBannerSettings() {
+	private createBannerSettings() {
+		const rows: Row[] = [];
 		const currentDevice = Settings.currentDevice;
 		const settings = this.plugin.settings[currentDevice];
 		const defaultSettings = DEFAULT_SETTINGS[currentDevice];
 
-		this.addToggle({
-			title: 'Show simple banner',
-			description: `Enable or disable Simple Banner on your ${currentDevice} device.`,
+		rows.push(this.toggleRow({
+			title: 'Show banner',
+			description: 'Show banners on this device.',
 			refreshOnUpdate: true,
-		}, settings, 'bannerEnabled');
+		}, settings, 'bannerEnabled'));
 
 		if (settings.bannerEnabled) {
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Height',
-				description: `Height of the Banner on your ${currentDevice} device (in pixels).`,
+				description: `Height of the banner on your ${currentDevice} device (in pixels).`,
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.height,
-			}, settings, 'height');
+			}, settings, 'height'));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Padding',
 				description: 'Padding of the banner from the edges of the note in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.bannerPadding,
-			}, settings, 'bannerPadding');
+			}, settings, 'bannerPadding'));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Note offset',
-				description: 'Move the position of the notes content in pixels.',
+				description: 'Move the note content up or down in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.noteOffset,
-			}, settings, 'noteOffset');
+			}, settings, 'noteOffset'));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'View offset',
 				description: 'Move the position of the view content in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.viewOffset,
-			}, settings, 'viewOffset');
+			}, settings, 'viewOffset'));
 
-
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Border radius',
 				description: 'Size of the border radius in pixels.',
 				placeholder: '8',
-				isValueArray: true,
-				length: 4,
 				resetValue: defaultSettings.bannerRadius,
 				classes: ['sbs-grid-radius'],
-			}, settings, 'bannerRadius');
+			}, settings, 'bannerRadius'));
 
-			this.addToggle({
+			rows.push(this.toggleRow({
+				title: 'Limit banner to readable line length',
+				description: 'Match the note width when readable line length is enabled.',
+			}, settings, 'bannerReadableWidth'));
+
+			rows.push(this.toggleRow({
+				title: 'Animate banner',
+				description: 'Animate the banner, icon and clock when opening a note.',
+			}, settings, 'bannerAnimation'));
+
+			rows.push(this.toggleRow({
 				title: 'Fade',
 				description: 'Fade the image out towards the content.',
-				classes: ['sbs-spacer'],
-			}, settings, 'bannerFade');
+				refreshOnUpdate: true,
+			}, settings, 'bannerFade'));
+
+			if (settings.bannerFade) {
+				rows.push(this.numberRow({
+					title: 'Fade height',
+					description: 'Percentage of the banner that fades out from the bottom (0–100).',
+					placeholder: '75',
+					resetValue: defaultSettings.bannerFadeHeight,
+					classes: ['sbs-spacer'],
+				}, settings, 'bannerFadeHeight'));
+			}
 		}
+		return rows;
 	}
 
-	createFrontmatterSettings() {
-		const plugin = this.plugin;
-		const settings = plugin.settings;
+	private createFrontmatterSettings() {
+		const rows: Row[] = [];
+		const settings = this.plugin.settings;
 
-		this.addHeading('Frontmatter', ['sbs-heading']);
-		this.addToggle({
+		rows.push(this.toggleRow({
 			title: 'Autohide frontmatter/properties',
-			description: 'Enable or disables the frontmatter/properties autohide feature.',
-		}, settings.properties, 'autohide');
+			description: 'Reveal collapsed properties when you hover over the top of the note.',
+			refreshOnUpdate: true,
+		}, settings.properties, 'autohide'));
 
-		this.addText({
+		if (settings.properties.autohide) {
+			rows.push(this.toggleRow({
+				title: 'Autohide without a banner',
+				description: 'Also hide collapsed properties on notes without a banner image.',
+			}, settings.properties, 'autohideWithoutBanner'));
+		}
+
+		rows.push(this.textRow({
 			title: 'Banner property',
 			description: 'Name of the banner property this plugin will look for in the frontmatter.',
 			placeholder: 'Default: banner',
 			resetValue: DEFAULT_SETTINGS.properties.image,
-		}, settings.properties, 'image');
+		}, settings.properties, 'image'));
 
-		this.addText({
+		rows.push(this.textRow({
 			title: 'Icon property',
 			description: 'Name of the icon property this plugin will look for in the frontmatter.',
 			placeholder: 'Default: icon',
 			resetValue: DEFAULT_SETTINGS.properties.icon,
-		}, settings.properties, 'icon');
+		}, settings.properties, 'icon'));
 
-		this.addText({
+		rows.push(this.textRow({
 			title: 'Datetime property',
 			description: 'Name of the datetime property this plugin will look for in the frontmatter.',
 			placeholder: 'Default: datetime',
 			resetValue: DEFAULT_SETTINGS.properties.datetime,
 			classes: ['sbs-spacer'],
-		}, settings.properties, 'datetime');
+		}, settings.properties, 'datetime'));
+		return rows;
 	}
 
-	createIconSettings() {
+	private createIconSettings() {
+		const rows: Row[] = [];
 		const currentDevice = Settings.currentDevice;
 		const settings = this.plugin.settings[currentDevice];
 		const defaultSettings = DEFAULT_SETTINGS[currentDevice];
 
-		this.addHeading(`Icon`, ['sbs-heading']);
-		this.addToggle({
+		rows.push(this.toggleRow({
 			title: 'Show icon',
 			description: 'Enable or disable the icon.',
 			refreshOnUpdate: true,
-		}, settings, 'iconEnabled');
+		}, settings, 'iconEnabled'));
 
 		if (settings.iconEnabled) {
-			this.addNumber({
+			rows.push(this.toggleRow({
+				title: 'Show icon without a banner',
+				description: 'Show a compact icon above notes that have no banner image.',
+			}, settings, 'iconWithoutBanner'));
+
+			rows.push(this.numberRow({
 				title: 'Icon size',
 				description: 'Size of the icon in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.iconSize,
-			}, settings, 'iconSize');
+			}, settings, 'iconSize'));
 
-			this.addToggle({
+			rows.push(this.toggleRow({
 				title: 'Icon background',
 				description: 'Enable or disable the icon background.',
-			}, settings, 'iconBackground');
+			}, settings, 'iconBackground'));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Border size',
 				description: 'Size of the border in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.iconBorder,
-			}, settings, 'iconBorder');
+			}, settings, 'iconBorder'));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Border radius',
 				description: 'Size of the border radius in pixels.',
 				placeholder: 'Enter a number',
 				resetValue: defaultSettings.iconRadius,
-			}, settings, 'iconRadius');
+			}, settings, 'iconRadius'));
 
-			this.addDropdown({
+			rows.push(this.dropdownRow({
 				title: 'Icon alignment - horizontal',
 				description: 'Horizontal alignment of the icon.',
 				choices: [
@@ -293,9 +350,9 @@ export default class Settings extends PluginSettingTab {
 					{ label: 'Right', value: 'flex-end' },
 				],
 				resetValue: defaultSettings.iconAlignment[0],
-			}, settings, 'iconAlignment', 0);
+			}, settings, 'iconAlignment', 0));
 
-			this.addDropdown({
+			rows.push(this.dropdownRow({
 				title: 'Icon alignment - vertical',
 				description: 'Vertical alignment of the icon.',
 				choices: [
@@ -304,55 +361,59 @@ export default class Settings extends PluginSettingTab {
 					{ label: 'Bottom', value: 'flex-end' },
 				],
 				resetValue: defaultSettings.iconAlignment[1],
-			}, settings, 'iconAlignment', 1);
+			}, settings, 'iconAlignment', 1));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Icon offset',
 				description: 'Offset the X and Y position of the icon in pixels',
 				placeholder: '0',
-				isValueArray: true,
-				length: 2,
 				resetValue: defaultSettings.iconOffset,
 				classes: ['sbs-grid-xy', 'sbs-spacer'],
-			}, settings, 'iconOffset');
+			}, settings, 'iconOffset'));
 		}
+		return rows;
 	}
 
-	createDatetimeSettings() {
+	private createDatetimeSettings() {
+		const rows: Row[] = [];
 		const currentDevice = Settings.currentDevice;
 		const settings = this.plugin.settings[currentDevice];
 		const defaultSettings = DEFAULT_SETTINGS[currentDevice];
 
-		this.addHeading(`Datetime`, ['sbs-heading']);
-		this.addToggle({
+		rows.push(this.toggleRow({
 			title: 'Show datetime',
 			description: 'Enable or disable the display of a datetime.',
 			refreshOnUpdate: true,
-		}, settings, 'datetimeEnabled');
+		}, settings, 'datetimeEnabled'));
 
 		if (settings.datetimeEnabled) {
-			this.addToggle({
+			rows.push(this.toggleRow({
 				title: 'Only with property',
-				description: 'Show datetime only when a property is set in the note',
-			}, settings, 'datetimeOnPropOnly');
+				description: 'Show a date or time only on notes with this property. Use "now" or true for a live clock.',
+			}, settings, 'datetimeOnPropOnly'));
 
-			this.addText({
+			rows.push(this.toggleRow({
+				title: 'Clock background',
+				description: 'Add a tinted background behind the date and time.',
+			}, settings, 'datetimeBackground'));
+
+			rows.push(this.textRow({
 				title: 'Time formatting',
 				description: sanitizeHTMLToDom('Define how time should be displayed. Leave empty to disable.<br/>Obsidian uses moment.js for formatting. <a href="https://momentjs.com/docs/#/displaying/format/" target="_blank">Learn more</a>'),
-				placeholder: 'Default: HH:mm:ss',
+				placeholder: 'Default: HH:mm',
 				allowEmpty: true,
 				resetValue: defaultSettings.datetimeTimeFormat,
-			}, settings, 'datetimeTimeFormat');
+			}, settings, 'datetimeTimeFormat'));
 
-			this.addText({
+			rows.push(this.textRow({
 				title: 'Date formatting',
 				description: sanitizeHTMLToDom('Define how the date should be displayed. Leave empty to disable.<br/>Obsidian uses moment.js for formatting. <a href="https://momentjs.com/docs/#/displaying/format/" target="_blank">Learn more</a>'),
 				placeholder: 'Default: dddd, MMMM Do YYYY',
 				allowEmpty: true,
 				resetValue: defaultSettings.datetimeDateFormat,
-			}, settings, 'datetimeDateFormat');
+			}, settings, 'datetimeDateFormat'));
 
-			this.addDropdown({
+			rows.push(this.dropdownRow({
 				title: 'Datetime alignment - horizontal',
 				description: 'Horizontal alignment of the datetime.',
 				choices: [
@@ -360,11 +421,10 @@ export default class Settings extends PluginSettingTab {
 					{ label: 'Middle', value: 'center' },
 					{ label: 'Right', value: 'flex-end' },
 				],
-				allowEmpty: true,
 				resetValue: defaultSettings.datetimeAlignment[0],
-			}, settings, 'datetimeAlignment', 0);
+			}, settings, 'datetimeAlignment', 0));
 
-			this.addDropdown({
+			rows.push(this.dropdownRow({
 				title: 'Datetime alignment - vertical',
 				description: 'Vertical alignment of the datetime.',
 				choices: [
@@ -373,238 +433,101 @@ export default class Settings extends PluginSettingTab {
 					{ label: 'Bottom', value: 'flex-end' },
 				],
 				resetValue: defaultSettings.datetimeAlignment[1],
-			}, settings, 'datetimeAlignment', 1);
+			}, settings, 'datetimeAlignment', 1));
 
-			this.addNumber({
+			rows.push(this.numberRow({
 				title: 'Datetime offset',
 				description: 'Offset the X and Y position of the datetime in pixels',
 				placeholder: '0',
-				isValueArray: true,
-				length: 2,
 				resetValue: defaultSettings.datetimeOffset,
 				classes: ['sbs-grid-xy', 'sbs-spacer'],
-			}, settings, 'datetimeOffset');
+			}, settings, 'datetimeOffset'));
 		}
+		return rows;
 	}
 
-	/*
-	createInteropSettings() {
-		const currentDevice = Settings.currentDevice;
-		const settings = this.plugin.settings[currentDevice];
-		const defaultSettings = DEFAULT_SETTINGS[currentDevice];
-
-		this.addHeading(`Plugin interoperability`, ['sbs-heading']);
-	}
-	*/
-
-	//----------------------------------
-	// Helper Methods
-	//----------------------------------
-	addHeading(text: string, classes?: string[]) {
-		const instance = new Setting(this.containerEl).setHeading().setName(text);
-		this.setClasses(instance, classes);
+	private row(options: SettingCompOptions, render: (setting: Setting) => void): Row {
+		return {
+			name: options.title,
+			desc: options.description,
+			render: setting => {
+				for (const cls of options.classes ?? []) setting.setClass(cls);
+				render(setting);
+			},
+		};
 	}
 
-	addToggle(options: SettingCompOptions, obj: any, prop: string) {
-		const instance = new Setting(this.containerEl);
-		if (options.title) {
-			instance.setName(options.title);
-		}
-		if (options.description) {
-			instance.setDesc(options.description);
-		}
-
-		this.setClasses(instance, options.classes);
-
-		instance.addToggle(component => component
-			.setValue(obj[prop])
-			.onChange(async (value) => {
-				obj[prop] = value;
-				await this.plugin.saveSettings();
-				if (options.refreshOnUpdate) {
-					this.display();
-				}
+	private addReset(setting: Setting, reset: () => void) {
+		setting.addExtraButton(button => button
+			.setIcon(ICON_RESET)
+			.setTooltip(TEXT_RESET)
+			.onClick(() => {
+				reset();
+				this.refreshSettings();
+				void this.plugin.saveSettings();
 			})
 		);
 	}
 
-	addDropdown(options: SettingCompOptions, obj: any, prop: string, index?: number) {
-		const isResettable = options.resetValue !== undefined;
-		const resetValue = options.resetValue;
-		const instance = new Setting(this.containerEl);
-		const hasIndex = index !== undefined;
-
-		if (options.title) {
-			instance.setName(options.title);
-		}
-		if (options.description) {
-			instance.setDesc(options.description);
-		}
-
-		this.setClasses(instance, options.classes);
-
-		if (isResettable) {
-			instance.addExtraButton(button => button
-				.setIcon(ICON_RESET)
-				.setTooltip(TEXT_RESET)
-				.onClick(async () => {
-					if (hasIndex) {
-						obj[prop][index] = resetValue;
-					} else {
-						obj[prop] = resetValue;
-					}
-					await this.plugin.saveSettings();
-					this.display();
+	private toggleRow<K extends string>(options: SettingCompOptions, obj: Record<K, boolean>, prop: K) {
+		return this.row(options, setting => {
+			setting.addToggle(toggle => toggle
+				.setValue(obj[prop])
+				.onChange(value => {
+					obj[prop] = value;
+					if (options.refreshOnUpdate) this.refreshSettings();
+					void this.plugin.saveSettings();
 				})
-			)
-		}
-
-		instance.addDropdown((dropdown) => {
-			const choices = options?.choices || [];
-			choices.forEach((choice) => {
-				dropdown.addOption(choice.value, choice.label);
-			})
-			if (hasIndex) {
-				dropdown.setValue(obj[prop][index]);
-			} else {
-				dropdown.setValue(obj[prop]);
-			}
-
-			dropdown.onChange(async (v) => {
-				if (hasIndex) {
-					obj[prop][index] = v;
-				} else {
-					obj[prop] = v;
-				}
-				await this.plugin.saveSettings();
-			})
-			return dropdown;
-		})
-	}
-
-	addText(options: SettingCompOptions, obj: any, prop: string) {
-		const isResettable = options.resetValue !== undefined;
-		const resetValue = options.resetValue;
-		const instance = new Setting(this.containerEl);
-
-		if (options.title) {
-			instance.setName(options.title);
-		}
-		if (options.description) {
-			instance.setDesc(options.description);
-		}
-
-		this.setClasses(instance, options.classes);
-
-		if (isResettable) {
-			instance.addExtraButton(button => button
-				.setIcon(ICON_RESET)
-				.setTooltip(TEXT_RESET)
-				.onClick(async () => {
-					obj[prop] = resetValue;
-					await this.plugin.saveSettings();
-					this.display();
-				})
-			)
-		}
-
-		instance.addText((text) => {
-			if (options.placeholder) {
-				text.setPlaceholder(options.placeholder);
-			}
-			text.setValue(obj[prop].toString())
-				.onChange(async (value) => {
-					if (options.allowEmpty) {
-						obj[prop] = value;
-					} else {
-						obj[prop] = (value !== '') ? value : resetValue || '';
-
-					}
-					await this.plugin.saveSettings();
-					if (options.refreshOnUpdate) {
-						this.display();
-					}
-				});
-			return text;
+			);
 		});
 	}
 
-	addNumber(options: SettingCompOptions, obj: any, prop: string) {
-		const asFloat = options.float;
-		const isResettable = options.resetValue !== undefined;
-		const resetValue = options.resetValue;
-		const instance = new Setting(this.containerEl);
-
-		if (options.title) {
-			instance.setName(options.title);
-		}
-		if (options.description) {
-			instance.setDesc(options.description);
-		}
-
-		this.setClasses(instance, options.classes);
-
-		if (isResettable) {
-			instance.addExtraButton(button => button
-				.setIcon(ICON_RESET)
-				.setTooltip(TEXT_RESET)
-				.onClick(async () => {
-					obj[prop] = (options.isValueArray) ? [...resetValue] : resetValue;
-					await this.plugin.saveSettings();
-					this.display();
-				})
-			)
-		}
-
-		if (options.isValueArray && options.length !== undefined) {
-			const hasPlaceholders = options.placeholders !== undefined;
-			for (let i = 0; i < options.length; i++) {
-				instance.addText((text) => {
-					if (hasPlaceholders && options?.placeholders) {
-						text.setPlaceholder(options.placeholders[i] || '');
-					} else if (options.placeholder) {
-						text.setPlaceholder(options.placeholder);
-					}
-					text.setValue(obj[prop][i].toString())
-						.onChange(async (value) => {
-							let num = (asFloat) ? parseFloat(value) : parseInt(value, 10);
-							if (isNaN(num) && isResettable) {
-								num = resetValue[i] || 0;
-							}
-							obj[prop][i] = num;
-							await this.plugin.saveSettings();
-							if (options.refreshOnUpdate) {
-								this.display();
-							}
-						});
-					return text;
+	private dropdownRow<K extends string>(options: DropdownOptions, obj: Record<K, string[]>, prop: K, index: number) {
+		return this.row(options, setting => {
+			this.addReset(setting, () => { obj[prop][index] = options.resetValue; });
+			setting.addDropdown(dropdown => {
+				for (const { value, label } of options.choices) dropdown.addOption(value, label);
+				dropdown.setValue(obj[prop][index]).onChange(value => {
+					obj[prop][index] = value;
+					void this.plugin.saveSettings();
 				});
-			}
-		} else {
-			instance.addText((text) => {
-				if (options.placeholder) {
-					text.setPlaceholder(options.placeholder);
-				}
-				text.setValue(obj[prop].toString())
-					.onChange(async (value) => {
-						let num = (asFloat) ? parseFloat(value) : parseInt(value, 10);
-						if (isNaN(num) && isResettable) {
-							num = resetValue;
-						}
-						obj[prop] = num;
-						await this.plugin.saveSettings();
-						if (options.refreshOnUpdate) {
-							this.display();
-						}
-					});
-				return text;
 			});
-		}
+		});
 	}
 
-	setClasses(instance: Setting, classes?: Array<string>) {
-		if (classes) {
-			classes.forEach((c) => instance.setClass(c));
-		}
+	private textRow<K extends string>(options: TextOptions, obj: Record<K, string>, prop: K) {
+		return this.row(options, setting => {
+			this.addReset(setting, () => { obj[prop] = options.resetValue; });
+			setting.addText(text => text
+				.setPlaceholder(options.placeholder)
+				.setValue(obj[prop])
+				.onChange(value => {
+					obj[prop] = options.allowEmpty ? value : value.trim() || options.resetValue;
+					void this.plugin.saveSettings();
+				})
+			);
+		});
+	}
+
+	private numberRow<K extends string>(options: NumberOptions, obj: Record<K, number | number[]>, prop: K) {
+		return this.row(options, setting => {
+			const defaults = options.resetValue;
+			this.addReset(setting, () => { obj[prop] = Array.isArray(defaults) ? [...defaults] : defaults; });
+			const values = Array.isArray(obj[prop]) ? obj[prop] : [obj[prop]];
+			values.forEach((value, index) => {
+				setting.addText(text => text
+					.setPlaceholder(options.placeholder)
+					.setValue(String(value))
+					.onChange(input => {
+						const parsed = Number.parseInt(input, 10);
+						const fallback = Array.isArray(defaults) ? defaults[index] : defaults;
+						const number = Number.isFinite(parsed) ? parsed : fallback;
+						if (Array.isArray(obj[prop])) obj[prop][index] = number;
+						else obj[prop] = number;
+						void this.plugin.saveSettings();
+					})
+				);
+			});
+		});
 	}
 }

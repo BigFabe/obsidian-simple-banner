@@ -7,13 +7,13 @@ div.simple-banner {
 		display: flex;
 		justify-content: var(--sb-icon-align-h);
 		align-items: var(--sb-icon-align-v);
-		width: inherit;
-		height: inherit;
+		width: 100%;
+		height: 100%;
 		z-index: 4;
 		margin: 0 auto;
-		max-width: var(--file-line-width);
+		max-width: var(--sb-icon-max-width, none);
 		transform: translate(0, 0);
-		animation: fade-in 0.7s linear forwards, icon-anim 0.8s ease-out;
+		animation: sb-fade-in 0.7s linear forwards, sb-icon-anim 0.8s ease-out;
 		will-change: transform, opacity;
 
 		& > div {
@@ -76,16 +76,24 @@ div.simple-banner {
 	}
 }
 
-body {
-	&.is-tablet {
-		div.simple-banner > div.icon {
-			left: calc(var(--size-4-2) * -1);
-		}
-	}
+.markdown-source-view.is-readable-line-width > .cm-editor > .cm-scroller > .simple-banner,
+.markdown-preview-view.is-readable-line-width > .simple-banner {
+	--sb-icon-max-width: var(--file-line-width);
+}
 
-	&.is-phone {
-		div.simple-banner > div.icon {
-			left: auto;
-		}
+.sb-icon-measure {
+	position: absolute;
+	visibility: hidden;
+	white-space: nowrap;
+	width: max-content;
+}
+
+.view-content[data-sb="icon"] div.simple-banner {
+	height: calc(var(--sb-icon-size-h) + var(--size-4-6));
+	max-height: none;
+	padding-block: var(--size-4-3);
+
+	& > div.icon > div {
+		transform: translate(var(--sb-icon-offset-x), max(0px, var(--sb-icon-offset-y)));
 	}
 }

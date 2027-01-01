@@ -1,48 +1,47 @@
-/* -------------------------------
-  Frontmatter Overrides
-------------------------------- */
-.workspace-leaf-content[data-sb] .view-content > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
-.workspace-leaf-content[data-sb] .view-content .markdown-preview-view {
-	padding-top: var(--sb-height, 240px);
-
-	.inline-embed .el-pre.mod-frontmatter.mod-ui,
-	.inline-embed .markdown-preview-view {
-		padding-top: initial;
+/* Keep the editor's grid intact. With embedded backlinks, Obsidian positions
+   .cm-content::after relative to .cm-sizer, across the backlinks row only.
+   Positioning .cm-contentContainer would put this hit area over the text. */
+.view-content[data-sb] {
+	&[data-sb="banner"] {
+		margin-top: var(--sb-view-offset, 0px);
 	}
 
-	.cm-sizer {
-		position: relative;
-		z-index: 1;
-		margin-top: (var(--sb-note-offset, 0));
+	&[data-sb="icon"] {
+		--sb-content-top: calc(var(--sb-icon-size-h) + var(--size-4-6) + max(0px, var(--sb-icon-offset-y)));
 	}
-}
 
-.workspace-leaf-content[data-sb][data-mode="source"] .view-content > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller {
-	.cm-sizer {
-		margin-top: 0;
+	&[data-sb="properties"] {
+		--sb-content-top: var(--size-4-10);
 	}
-}
 
-.workspace-leaf-content[data-sb] .view-content {
-	margin-top: var(--sb-view-offset, 0);
-}
+	& > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
+	& > .markdown-reading-view > .markdown-preview-view {
+		padding-top: var(--sb-content-top, calc(var(--sb-height) + var(--sb-note-offset)));
 
-body.sb-autohide {
-	.workspace-leaf-content[data-sb] .view-content > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
-	.workspace-leaf-content[data-sb] .view-content .markdown-preview-view {
+		& > .cm-sizer,
+		& > .markdown-preview-sizer {
+			/* A z-index here can hide the Vim cursor beneath code blocks. */
+			position: relative;
+		}
+	}
+
+	&.sb-autohide > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
+	&.sb-autohide > .markdown-reading-view > .markdown-preview-view {
 		padding-top: 0;
+	}
 
-		.iconic-title-wrapper {
-			display: initial;
-			font-size: var(--inline-title-size);
+	&.sb-autohide > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller > .cm-sizer,
+	&.sb-autohide > .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer {
+		padding-top: var(--sb-content-top, calc(var(--sb-height) + var(--sb-note-offset) + 12px));
 
-			& > div.iconic-icon {
-				display: none;
-			}
+		body:not(.show-inline-title) &.cm-sizer {
+			padding-top: var(--sb-content-top, calc(var(--sb-height) + var(--sb-note-offset) - 6px));
 		}
 
-		.metadata-container {
+		& > .metadata-container,
+		& > .mod-header > .metadata-container {
 			position: absolute;
+			top: 0;
 			container-type: normal;
 			left: 50%;
 			transform: translateX(-50%);
@@ -51,6 +50,9 @@ body.sb-autohide {
 			z-index: 2;
 			width: 100%;
 
+			body.is-mobile & {
+				left: calc(50% + var(--size-4-1));
+			}
 
 			.metadata-properties-heading {
 				width: 100%;
@@ -89,6 +91,9 @@ body.sb-autohide {
 			}
 
 			&.is-collapsed {
+				height: min(var(--size-4-10), var(--sb-content-top, var(--sb-height)));
+				padding-bottom: 0;
+
 				.metadata-properties-heading {
 					opacity: 0.5;
 					transform: translateY(-70px);
@@ -110,7 +115,7 @@ body.sb-autohide {
 			&:hover, &:focus, &:focus-within {
 				&.is-collapsed {
 					&:before {
-						transform: translateY(-26px);
+						transform: translateY(0);
 						opacity: 0.85;
 					}
 					&:after {
@@ -118,7 +123,7 @@ body.sb-autohide {
 					}
 				}
 
-				.metadata-properties-heading.is-collapsed {
+				&.is-collapsed .metadata-properties-heading {
 					opacity: 1;
 					transform: translateY(-3px);
 					&:before {
@@ -130,45 +135,15 @@ body.sb-autohide {
 				}
 			}
 		}
-
-		.cm-sizer {
-			margin-top: inherit;
-		}
-
-		.cm-contentContainer {
-			position: relative;
-			z-index: 1;
-			padding-top: calc(var(--sb-height, 240px) + (var(--sb-note-offset) - 6px));
-		}
-
-		.el-pre.mod-frontmatter.mod-ui {
-			padding-top: calc(var(--sb-height, 240px) + (var(--sb-note-offset) + 12px));
-		}
-
-		.inline-embed .el-pre.mod-frontmatter.mod-ui {
-			padding-top: initial;
-		}
 	}
+}
 
-	&.show-inline-title .workspace-leaf-content[data-sb] .view-content .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
-	&.show-inline-title .workspace-leaf-content[data-sb] .view-content .markdown-preview-view {
-		.cm-contentContainer {
-			padding-top: 0;
-		}
-		.inline-title {
-			padding-top: calc(var(--sb-height, 240px) + (var(--sb-note-offset) + 12px));
-		}
-		.el-pre.mod-frontmatter.mod-ui {
-			padding-top: 0;
-		}
-	}
-
-	&.is-mobile {
-		.workspace-leaf-content[data-sb] .view-content > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
-		.workspace-leaf-content[data-sb] .view-content .markdown-preview-view {
-			.metadata-container {
-				left: calc(50% + (var(--size-4-1) * 1));
-			}
+// Iconic can also render a copy of the icon next to the inline title.
+.view-content:is([data-sb="banner"], [data-sb="icon"]):has(.simple-banner > .icon) {
+	& > .markdown-source-view > .cm-editor > .cm-scroller > .cm-sizer,
+	& > .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer > .mod-header {
+		& > .iconic-title-wrapper > .iconic-icon {
+			display: none;
 		}
 	}
 }
